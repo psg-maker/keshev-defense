@@ -41,3 +41,5 @@ npm start도 같은 서버를 켭니다. 기본 실행은 실제 회사 시스�
 버전·새 환경 재현 기록·단계별 결과·데이터 보존 계획·미해결 사항은 [docs/STUDENT_RELEASE.md](docs/STUDENT_RELEASE.md)에 있습니다. 현재 학생 릴리스는 **v0.22-검증 중**이며 실제 연결 미완료 항목이 남아 있습니다.
 
 **처음 실행한다면** [docs/QUICKSTART.md](docs/QUICKSTART.md)부터 보세요. 준비물·실행·확인·막혔을 때를 한 장에 모았습니다.
+
+**시연·정리**는 [docs/DEMO_SUMMARY.md](docs/DEMO_SUMMARY.md)에 있습니다. 제공 기능과 내가 만든 기능, 시연 순서, 한계, 근거(커밋 번호)를 나눠 적었습니다.
