@@ -696,27 +696,39 @@ function sourceTag(mode, res) {
   tag.style.cssText = 'display:block;width:fit-content;margin:6px 0 0';
   return tag;
 }
-function card(title, value, res, mode = res?.mode) {
+// 카드의 다시 조회는 제공 화면 버튼이 맡는다(겹치는 버튼을 새로 만들지 않음). 실패면 다음에 할 일을 함께 적는다.
+function card(title, value, res, again, mode = res?.mode) {
   const box = node('div', null, 'student-dash-card');
   box.style.cssText = 'border:1px solid #d0d5dd;border-radius:8px;padding:10px;background:#fff';
   box.append(node('h4', title), node('p', value), sourceTag(mode, res ?? {}));
+  if (res?.status === 'error') {
+    const next = node('p', `실패한 항목: ${title}. 다음에 할 일: ${res.error?.retryable === false && res.error?.code !== 'TIMEOUT' ? '담당자에게 연결 상태를 확인한 뒤 ' : '잠시 후 '}${again}`, 'state state-error');
+    box.append(next);
+  } else box.append(node('small', `다시 조회: ${again}`, 'muted'));
   return box;
 }
+const PC_NEXT = {
+  timeout: '잠시 후 「다시 조회」를 누르세요.',
+  permission_denied: '관리자 권한으로 바꾸지 말고 담당자에게 문의하세요.',
+  unsupported: '이 PC에서는 이 항목을 볼 수 없습니다.',
+};
+const pcNext = (reason) => PC_NEXT[reason] ?? '「다시 조회」를 누르고, 계속 실패하면 PowerShell 창에서 앱이 켜져 있는지 확인하세요.';
 const gap = (el) => { el.style.marginTop = '16px'; return el; };
 const SCAN_SHORT = { not_configured: '조회 준비 미완료', loading: '조회 중', ok: '조회 완료' };
 const result = (res, okText, idle) => (res?.status === 'ok' ? okText : res?.status === 'error' ? `실패 (${res.error?.code ?? '코드 없음'})` : res?.status === 'loading' ? '불러오는 중…' : idle);
 
 function drawDashboard() {
   if (!dashboard) return;
-  const { status, decision, ai, scan, events } = latest;
-  const device = Array.isArray(status?.devices?.data) ? status.devices.data[0] : null;
+  const { status, identity, decision, ai, scan, events } = latest;
+  const devices = identity?.devices ?? status?.devices;
+  const device = Array.isArray(devices?.data) ? devices.data[0] : null;
   const cards = node('div');
-  cards.style.cssText = 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px';
+  cards.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px';
   cards.append(
-    card('기기 상태', device ? `${device.label ?? '이름 확인 불가'}: ${labelOf(DEVICE_LABELS, device.status)}` : result(status?.devices, '등록 기기 없음', '확인 전'), status?.devices, status?.mode),
-    card('접속 판정', result(decision, `${decision?.appId ?? '앱'}: ${DECISIONS[decision?.data?.decision]?.label ?? '확인 불가'}`, '요청 전'), decision),
-    card('AI 연결', result(ai, '연결 점검 성공', '점검 전'), ai),
-    card('패키지 조회', result(scan, SCAN_SHORT[scan?.data?.status] ?? String(scan?.data?.status ?? '확인 불가'), '조회 전'), scan),
+    card('기기 상태', device ? `${device.label ?? '이름 확인 불가'}: ${labelOf(DEVICE_LABELS, device.status)}` : result(devices, '등록 기기 없음', '확인 전'), devices, '화면 위쪽 「다시 불러오기」 버튼'),
+    card('접속 판정', result(decision, `${decision?.appId ?? '앱'}: ${DECISIONS[decision?.data?.decision]?.label ?? '확인 불가'}`, '요청 전'), decision, '「업무 앱」 탭의 앱 접속 요청 버튼'),
+    card('AI 연결', result(ai, '연결 점검 성공', '점검 전'), ai, '아래 제공 칸의 「AI 연결 점검」 버튼'),
+    card('패키지 조회', result(scan, SCAN_SHORT[scan?.data?.status] ?? String(scan?.data?.status ?? '확인 불가'), '조회 전'), scan, '아래 제공 칸의 「설치 패키지 조회」 버튼'),
   );
 
   // 추이: 받은 기록을 날짜별로 센 막대. 기록이 예제면 추이도 예시다.
@@ -746,14 +758,59 @@ function drawDashboard() {
   }
   recent.append(ul);
 
-  dashboard.replaceChildren(node('h3', '관제 대시보드'), cards, gap(trend), gap(pcTrendSection()), gap(recent));
+  // 다시 그리면 버튼이 새로 만들어지므로, 키보드 포커스가 있던 요소를 같은 표식으로 찾아 돌려준다.
+  const focusKey = dashboard.contains(document.activeElement) ? document.activeElement.dataset.studentFocus : null;
+  const title = node('h3', '관제 대시보드');
+  title.id = 'student-dashboard-title';
+  dashboard.setAttribute('aria-labelledby', title.id);
+  dashboard.replaceChildren(title, sdpLine(status ?? identity?.me), cards, gap(pcTrendSection()), gap(pcSecuritySection()), gap(trend), gap(recent));
+  if (focusKey) dashboard.querySelector(`[data-student-focus="${focusKey}"]`)?.focus();
+}
+
+// SDP 연결 상태는 PC 조회와 섞지 않는다. 서버 모드가 connected일 때만 연결로 본다.
+function sdpLine(status) {
+  const mode = status?.mode ?? status?.devices?.mode;
+  const [text, kind] = mode === 'connected' ? ['SDP 연결됨 · [실제] 연결된 시스템 응답', 'state-ok']
+    : mode === 'demo' ? ['SDP 미연결 · 위 카드와 기록은 [예시] 예제 자료입니다', 'state-error']
+      : mode == null ? ['SDP 연결 확인 전', 'state-empty']
+        : ['SDP 미연결 · 연결 없음 또는 확인 불가', 'state-error'];
+  const box = node('p', `SDP 서버: ${text}. 아래 「이 PC」 값은 SDP와 별개로 이 PC에서 읽은 것입니다.`, `state ${kind}`);
+  box.style.cssText = 'border:1px solid #d0d5dd;border-radius:8px;padding:8px 10px;margin:0 0 10px';
+  return box;
+}
+
+// 이 PC 보안 설정: 「조회·다시 조회」으로 받은 가장 최근 응답을 그대로 보여 준다(추가 요청 없음, 읽기만).
+function pcSecuritySection() {
+  const box = node('section', null, 'student-pc-security');
+  box.append(node('h4', '이 PC 보안 설정 (네트워크·방화벽·Windows 기록)'));
+  // 이번 조회가 실패했으면 이전 값을 현재 값처럼 보이지 않게 숨긴다(추이 표에는 잰 시각과 함께 이력으로만 남음).
+  const s = pcError ? null : pcSamples[0];
+  if (pcError) box.append(node('p', `실패한 항목: 네트워크·방화벽·Windows 기록 전체. ${pcError}`, 'state state-error'));
+  else if (!s) box.append(node('p', '아직 읽지 않았습니다. 위 「조회」 버튼을 누르면 함께 읽습니다. 값이 없다는 것은 정상이라는 뜻이 아닙니다.', 'state state-empty'));
+  else {
+    box.append(node('p', `잰 시각: ${new Date(s.at).toLocaleString('ko-KR')} (위 「다시 조회」와 같은 조회 결과)`));
+    const ul = node('ul');
+    for (const [key, title] of [['network', '네트워크 구성'], ['firewall', 'Windows 방화벽'], ['events', 'Windows 기록 (System·Application)']]) {
+      const v = s[key];
+      ul.append(v.missing ? node('li', `${title}: 확인 불가 (${v.missing}) — 다음에 할 일: ${pcNext(v.reason)}`, 'state state-error') : node('li', `${title}: ${v.text}`));
+    }
+    box.append(ul);
+    const tag = node('small', '[실측] 이 PC에서 제공 기능이 읽은 값', 'state state-ok');
+    tag.style.cssText = 'display:block;width:fit-content;margin:6px 0';
+    box.append(tag);
+  }
+  box.append(
+    node('p', '경고·오류 건수는 Windows가 남긴 기록의 개수일 뿐, 침해나 공격 탐지 결과가 아닙니다.'),
+    node('p', '방화벽이 켜져 있어도 PC 보호 전체가 안전하다는 뜻은 아닙니다. 이 앱은 방화벽·보안 설정을 읽기만 하고 바꾸지 않습니다.'),
+  );
+  return box;
 }
 
 // PC 값 추이 비교: 제공 기능 GET /api/pc/status(일반 권한, 관리자 권한 없음)를 버튼을 누를 때만 한 번 읽어
 // 최근 10회를 브라우저 메모리에만 보관한다. 값을 직접 재지 않고, 읽지 못한 값은 이유와 함께 확인 불가로 둔다.
 const PC_LIMIT = 10;
 const PC_REASONS = {
-  permission_denied: '읽기 권한 없음', unsupported: '이 운영체제에서 조회 안 함', timeout: '시간 초과',
+  permission_denied: '읽기 권한 없음 · 관리자 권한으로 바꾸지 않음', unsupported: '이 운영체제에서 조회 안 함', timeout: '시간 초과',
   cancelled: '조회 취소', query_failed: '조회 실패', invalid_response: '응답 값 이상',
 };
 const pcSamples = [];
@@ -765,13 +822,21 @@ const okNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
 // 각 지표를 {value(숫자), text} 또는 {missing: 이유}로 바꾼다. 형식이 맞지 않으면 정상처럼 보이지 않게 확인 불가.
 function pcValue(key, m) {
-  if (m?.state !== 'ok') return { missing: PC_REASONS[m?.reason] ?? `값 없음(${m?.reason ?? '이유 미제공'})` };
+  if (m?.state !== 'ok') return { missing: PC_REASONS[m?.reason] ?? `값 없음(${m?.reason ?? '이유 미제공'})`, reason: m?.reason };
   if (key === 'cpu' && okNum(m.usagePercent) && m.usagePercent <= 100) return { value: m.usagePercent, text: `${m.usagePercent.toFixed(1)} %` };
   if (key === 'memory' && okNum(m.usedBytes) && okNum(m.totalBytes) && m.totalBytes > 0 && m.usedBytes <= m.totalBytes) {
     return { value: m.usedBytes / GB, text: `${(m.usedBytes / GB).toFixed(1)} GB / ${(m.totalBytes / GB).toFixed(1)} GB` };
   }
   if (key === 'disk' && okNum(m.freeBytes) && okNum(m.totalBytes) && m.totalBytes > 0 && m.freeBytes <= m.totalBytes) {
     return { value: m.freeBytes / GB, text: `${(m.freeBytes / GB).toFixed(1)} GB 남음 / ${(m.totalBytes / GB).toFixed(1)} GB` };
+  }
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  if (key === 'network' && count(m.interfaceCount) && count(m.ipv4Count)) return { text: `네트워크 인터페이스 ${m.interfaceCount}개 · IPv4 주소 ${m.ipv4Count}개` };
+  if (key === 'firewall' && Array.isArray(m.profiles) && ['Domain', 'Private', 'Public'].every((n) => m.profiles.some((p) => p?.name === n && typeof p.enabled === 'boolean'))) {
+    return { text: ['Domain', 'Private', 'Public'].map((n) => `${n} ${m.profiles.find((p) => p.name === n).enabled ? '켜짐' : '꺼짐'}`).join(' · ') };
+  }
+  if (key === 'events' && count(m.warningCount) && count(m.errorCount)) {
+    return { text: `최근 24시간 경고 ${m.warningCount}건 · 오류 ${m.errorCount}건${m.truncated ? ` (최대 ${m.sampleLimit ?? 5000}건까지만 집계)` : ''}` };
   }
   return { missing: '응답 형식·단위 확인 불가' };
 }
@@ -787,32 +852,43 @@ async function recordPc() {
     const res = await pcApi.get('/api/pc/status');
     const data = res?.ok === true ? res.data : null;
     const at = Date.parse(data?.measuredAt);
-    if (data?.source !== 'local-pc' || !Number.isFinite(at)) pcError = `확인 불가: ${res?.error?.message ?? '응답에 잰 시각이나 출처가 없습니다.'} (${res?.error?.code ?? 'INVALID_RESPONSE'})`;
+    if (data?.source !== 'local-pc' || !Number.isFinite(at)) {
+      const code = res?.error?.code ?? 'INVALID_RESPONSE';
+      pcError = `확인 불가: ${res?.error?.message ?? '응답에 잰 시각이나 출처가 없습니다.'} (${code}) — 다음에 할 일: ${pcNext(code === 'TIMEOUT' ? 'timeout' : null)}`;
+    }
     else {
-      pcSamples.unshift({ at, cpu: pcValue('cpu', data.metrics?.cpu), memory: pcValue('memory', data.metrics?.memory), disk: pcValue('disk', data.metrics?.disk) });
+      const sample = { at };
+      for (const key of ['cpu', 'memory', 'disk', 'network', 'firewall', 'events']) sample[key] = pcValue(key, data.metrics?.[key]);
+      pcSamples.unshift(sample);
       pcSamples.length = Math.min(pcSamples.length, PC_LIMIT);
     }
   } catch {
-    pcError = '확인 불가: 로컬 앱 서버에서 값을 받지 못했습니다.';
+    pcError = `확인 불가: 로컬 앱 서버에서 값을 받지 못했습니다. — 다음에 할 일: ${pcNext(null)}`;
   } finally {
     pcBusy = false; drawDashboard();
   }
 }
 function pcTrendSection() {
   const box = node('section', null, 'student-pc-trend');
+  box.setAttribute('aria-busy', String(pcBusy));
   box.append(node('h4', 'PC 값 추이 비교 (CPU·메모리·디스크)'));
-  const button = node('button', pcBusy ? '읽는 중…' : 'PC 값 기록', 'btn');
+  const button = node('button', pcSamples.length || pcError ? '다시 조회' : '조회', 'btn');
   button.type = 'button';
-  button.disabled = pcBusy || !pcApi;
+  button.dataset.studentFocus = 'pc-refresh';
+  // disabled 대신 aria-disabled: 읽는 동안에도 포커스가 버튼에 남는다.
+  button.setAttribute('aria-disabled', String(pcBusy || !pcApi));
   button.addEventListener('click', recordPc);
-  box.append(button, node('p', '누를 때마다 한 번만 읽습니다(자동 반복 없음). 최근 10회만 이 화면에 두며 새로고침하면 사라지고, 저장·외부 전송은 없습니다.', 'muted'));
-  if (!pcApi) box.append(node('p', '확인 불가: 제공 조회 기능(api)을 받지 못했습니다.', 'state state-error'));
+  const wait = node('p', pcBusy ? '이 PC에서 읽는 중… (보통 몇 초)' : '', 'state state-loading');
+  wait.setAttribute('role', 'status');
+  box.append(button, wait, node('p', '누를 때마다 한 번만 읽습니다(자동 반복 없음). 최근 10회만 이 화면에 두며 새로고침하면 사라지고, 저장·외부 전송은 없습니다.', 'muted'));
+  if (!pcApi) box.append(node('p', '확인 불가: 제공 조회 기능(api)을 받지 못했습니다. — 다음에 할 일: 브라우저에서 F5를 누르세요.', 'state state-error'));
   if (pcError) { const line = node('p', pcError, 'state state-error'); line.setAttribute('role', 'alert'); box.append(line); }
   if (!pcSamples.length) { box.append(node('p', '아직 기록이 없습니다. 값이 없다는 것은 0이나 정상이라는 뜻이 아닙니다.', 'state state-empty')); return box; }
   const table = node('table');
   table.style.cssText = 'border-collapse:collapse;margin-top:8px;width:100%';
+  table.append(node('caption', `[실측] 이 PC 값 최근 ${pcSamples.length}회 (최신이 위)`));
   const head = node('tr');
-  for (const h of ['잰 시각', 'CPU 사용률 (%)', '메모리 사용 (GB)', '디스크 남은 공간 (GB)']) head.append(node('th', h));
+  for (const h of ['잰 시각', 'CPU 사용률 (%)', '메모리 사용 (GB)', '디스크 남은 공간 (GB)']) { const th = node('th', h); th.scope = 'col'; head.append(th); }
   table.append(head);
   pcSamples.forEach((s, i) => {
     const prev = pcSamples[i + 1];
@@ -820,7 +896,7 @@ function pcTrendSection() {
     row.append(node('td', `${new Date(s.at).toLocaleString('ko-KR')}`));
     for (const [key, unit] of [['cpu', '%p'], ['memory', 'GB'], ['disk', 'GB']]) {
       const v = s[key];
-      row.append(v.missing ? node('td', `확인 불가 (${v.missing})`, 'state state-error') : node('td', v.text + pcDiff(v, prev?.[key], unit)));
+      row.append(v.missing ? node('td', `확인 불가 (${v.missing}) — ${pcNext(v.reason)}`, 'state state-error') : node('td', v.text + pcDiff(v, prev?.[key], unit)));
     }
     table.append(row);
   });
@@ -834,11 +910,12 @@ function pcTrendSection() {
 function remember(key, render) {
   return (input = {}) => { latest[key] = input; queueMicrotask(drawDashboard); return render(input); };
 }
-function renderStatusWithDashboard(input = {}) {
-  latest.status = input;
+// 대시보드는 첫 번째 학생 칸(계정·기기·세션) 맨 위에 둬서 핵심 기능이 먼저 보이게 한다.
+function renderIdentityWithDashboard(input = {}) {
+  latest.identity = input;
   dashboard = node('section', null, 'student-dashboard');
   drawDashboard();
-  const root = renderStatus(input);
+  const root = renderIdentity(input);
   root.prepend(dashboard);
   return root;
 }
@@ -846,10 +923,10 @@ function renderStatusWithDashboard(input = {}) {
 export function createStudentView({ api } = {}) {
   pcApi = typeof api?.get === 'function' ? api : null;
   return {
-    renderIdentity,
+    renderIdentity: renderIdentityWithDashboard,
     renderDecision: remember('decision', renderDecision),
     renderEvents: remember('events', renderEvents),
-    renderStatus: renderStatusWithDashboard,
+    renderStatus: remember('status', renderStatus),
     renderAiConnection: remember('ai', renderAiConnection),
     renderExplanation,
     renderVulnerabilities: remember('scan', renderVulnerabilities),
