@@ -30,7 +30,7 @@
 ## 3. 폴더 구조
 
 ```text
-케셰브-방어전/                     ← Git 최상위(프로젝트 폴더). 커밋·push는 여기서
+keshev-defense/                     ← Git 최상위(프로젝트 폴더). 커밋·push는 여기서
 └─ on-client/                      ← 앱 폴더. 실행 명령은 여기서
    ├─ package.json                 ← start / demo / check / package-app 스크립트
    ├─ .env.example                 ← 비밀 없는 설정 견본(ON_PORT=5189 등)
@@ -54,7 +54,7 @@
 1. 파일 탐색기에서 `<프로젝트 폴더>\on-client` 폴더를 엽니다. 실행 코드는 특정 절대경로에 의존하지 않으므로 어느 폴더에 받아도 됩니다(새 폴더 재현은 [STUDENT_RELEASE.md](STUDENT_RELEASE.md) 3장).
 2. 주소 표시줄에 `powershell`을 입력하고 Enter를 누릅니다.
 
-Git 최상위(`케셰브-방어전`)에서 `npm.cmd run demo`를 실행하면 `package.json`이 없어 `ENOENT` 오류가 납니다(이 작업 중 실제로 겪음).
+Git 최상위(`keshev-defense`)에서 `npm.cmd run demo`를 실행하면 `package.json`이 없어 `ENOENT` 오류가 납니다(이 작업 중 실제로 겪음).
 
 ### 4.2 실행 명령
 
@@ -214,7 +214,7 @@ flowchart LR
 ### 다시 만들기: 실행 명령
 
 ```powershell
-cd C:\케셰브\keshev-defense\on-client
+cd <프로젝트 폴더>\keshev-defense\on-client   # 예: 이 PC에서는 C:\케셰브\keshev-defense\on-client
 npm.cmd run check
 npm.cmd run demo
 ```
@@ -265,7 +265,7 @@ npm.cmd run demo
 ### 실행 명령
 
 ```powershell
-cd C:\케셰브\keshev-defense\on-client
+cd <프로젝트 폴더>\keshev-defense\on-client   # 예: 이 PC에서는 C:\케셰브\keshev-defense\on-client
 npm.cmd run check
 npm.cmd run demo
 ```
@@ -314,7 +314,7 @@ npm.cmd run demo
 ### 실행 명령
 
 ```powershell
-cd C:\케셰브\keshev-defense\on-client
+cd <프로젝트 폴더>\keshev-defense\on-client   # 예: 이 PC에서는 C:\케셰브\keshev-defense\on-client
 npm.cmd run demo
 ```
 
@@ -365,7 +365,7 @@ SDP 미연결(연결 없음) 표시를 보려면 `Ctrl+C`로 끄고 `npm.cmd sta
 ### 실행 명령
 
 ```powershell
-cd C:\케셰브\keshev-defense\on-client
+cd <프로젝트 폴더>\keshev-defense\on-client   # 예: 이 PC에서는 C:\케셰브\keshev-defense\on-client
 npm.cmd run check
 npm.cmd run demo
 ```
@@ -379,3 +379,24 @@ npm.cmd run demo
 5. 「이 PC에서 읽는 중…」이 잠깐 보이고, 끝나면 버튼 글자가 「다시 조회」로 바뀌며 포커스가 그대로 버튼에 있는지 확인(다시 **Enter**를 누르면 바로 또 조회됨).
 6. 추이 표 제목 「[실측] 이 PC 값 최근 N회」와 「이 PC 보안 설정」의 [실측] 값이 보이는지 확인.
 7. (선택) 실패 화면: PowerShell 창에서 **Ctrl+C**로 앱을 끄고 브라우저에서 「다시 조회」 → 「실패한 항목 … 다음에 할 일: … PowerShell 창에서 앱이 켜져 있는지 확인」이 나오고 「이 PC 보안 설정」에 이전 값이 보이지 않는지 확인 → `npm.cmd run demo`로 다시 켜기.
+
+## 12. 처음 실행 안내(QUICKSTART) 검증 (2026-12-05 추가)
+
+처음 보는 사람용 안내는 [QUICKSTART.md](QUICKSTART.md) 한 장으로 모았습니다. 이 장은 그 안내를 검증한 기록입니다.
+
+- 방법: 임시 폴더에 이 저장소를 새로 `git clone`(커밋 `6fe9600` 기준)하고 QUICKSTART 순서대로만 실행. 기존 5189 서버와 겹치지 않게 `$env:ON_PORT = '5190'`. 끝난 뒤 임시 폴더만 삭제.
+- 결과(화면 확인): 상위 폴더 실행 시 `ENOENT ... package.json` 재현 → `on-client`에서 `npm.cmd run check` 통과 → `npm.cmd run demo` 시작 줄 → 메뉴 3개, 대시보드, SDP 미연결 줄, 카드 4개, 「조회」→「다시 조회」, [실측] PC 값과 보안 설정 표시 모두 확인.
+- 찾은 것: 포트가 이미 쓰이는 중이면 제공 서버(`src/server.mjs` 840행, 오류 처리 없음)가 **오류 문구 없이 종료 코드 0으로 끝납니다.** 제공 코드는 고치지 않고 QUICKSTART 「막혔을 때」에 이 증상과 할 일을 적었습니다.
+- 확인하지 않은 것: 다른 실제 PC, Node.js 미설치 상태, `npm`(실행 정책 오류) 문구 — 이 PC에서 재현하지 않았고 일반적으로 알려진 문구를 적었습니다.
+
+다시 만들기:
+
+```powershell
+cd <임시 폴더>
+git clone <keshev-defense 저장소 주소 또는 폴더> keshev-defense
+cd keshev-defense\on-client
+npm.cmd run check
+$env:ON_PORT = '5190'; npm.cmd run demo
+```
+
+그다음 QUICKSTART 5번 「화면에서 확인할 것」 1~5를 http://127.0.0.1:5190/ 에서 따라 합니다.
